@@ -49,6 +49,8 @@ This is a personal Emacs configuration repository (`~/.emacs.d`) using a single-
 #### AI Integration (agent-shell)
 - **agent-shell**: Talks to AI agents over ACP (Agent Client Protocol). Configured for the
   GitHub Copilot CLI (`copilot --acp`) and the Cursor CLI (`agent acp`).
+- **agent-shell-workspace** (`C-c a w`): dedicated tab-bar tab for agent buffers.
+  **agent-shell-sidebar** (`C-c a s`, focus `C-c a f`): per-project side panel. Both are `:vc` installs.
 - Starts an Emacs server on `agent-shell-mode` if one isn't already running, so agents can
   call back in via `emacsclient`.
 
@@ -197,6 +199,17 @@ C-c C-v b                   ;; Execute entire buffer
 - Write idiomatic elisp that is **correct**, **clear**, and **efficient**, in that order
 - Prefer lexical scoping (`lexical-binding: t`)
 - Keep documentation and comments up-to-date using concise, clear docstrings
+
+### Commit Conventions
+Derived from `git log`; follow them for new commits.
+- **Subject**: `<scope>: <imperative lowercase summary>`, no trailing period. The scope is
+  the package or area touched (`agent-shell`, `ghostel`, `elfeed`, `org-roam`,
+  `gitignore`, `markdown-mode`). Use `perf(<scope>):` for performance work.
+- **One logical change per commit.** Package installs, removals and swaps are each their
+  own commit (`ghostel: replace vterm with ghostel`).
+- **Body**: optional. Small changes are subject-only. Non-trivial ones explain *why* in
+  prose wrapped at ~72 columns, with measurements where they motivated the change.
+- **Trailer**: commits made by Claude end with a `Co-Authored-By:` line naming the model.
 
 ### File Organization
 - All configuration in `init.el` (do not create separate module files)

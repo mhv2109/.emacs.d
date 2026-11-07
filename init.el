@@ -978,12 +978,68 @@ front.  Does nothing but log when EXEC is not found."
   (when (executable-find "rg")
     (setq agent-recall-search-function 'counsel-rg)))
 
-;; Tabulated-list buffer manager for agent-shell: https://github.com/jethrokuan/agent-shell-manager
-;; NOTE: not on MELPA, so installed via `:vc'. `:commands' keeps it out of
-;; startup until `agent-shell-manager-toggle' is actually invoked.
-(use-package agent-shell-manager
-  :vc (:url "https://github.com/jethrokuan/agent-shell-manager.git" :rev :newest)
-  :commands (agent-shell-manager-toggle))
+;; Prefix map for agent-shell commands under `C-c a'. The workspace and sidebar
+;; READMEs bind into `agent-shell-command-map', but the installed agent-shell
+;; does not define it, so it is defined here (before the `:bind' forms below,
+;; which need the map to exist).
+(defvar-keymap agent-shell-command-map
+  :doc "Prefix map for agent-shell commands.")
+(global-set-key (kbd "C-c a") agent-shell-command-map)
+
+;; Dedicated tab-bar workspace for agent-shell buffers: https://github.com/gveres/agent-shell-workspace
+;; NOTE: not on MELPA, so installed via `:vc'. `:bind' keeps it out of startup
+;; until the key is pressed.
+;; Same incompatibility as the sidebar below: `agent-shell-workspace--buffer-config'
+;; calls `map-elt' on each `agent-shell-agent-configs' entry, which are now maker
+;; functions. Its refresh timer then signals `cl-no-applicable-method' repeatedly.
+(use-package agent-shell-workspace
+  :vc (:url "https://github.com/gveres/agent-shell-workspace.git" :rev :newest)
+  :bind (:map agent-shell-command-map
+         ("w" . agent-shell-workspace-toggle))
+  :config
+  (define-advice agent-shell-workspace--buffer-config
+      (:around (orig-fn &rest args) resolve-config-makers)
+    (let ((agent-shell-agent-configs (agent-shell--resolved-agent-configs)))
+      (apply orig-fn args)))
+  ;; `agent-shell-buffers' includes agent-shell-sidebar buffers, and the workspace
+  ;; shows the first one in the sole window of the new tab. The sidebar sets
+  ;; `window-size-fixed' to `width' buffer-locally, so `split-window' fails and
+  ;; `display-buffer-in-side-window' silently returns nil: no workspace sidebar.
+  ;; Clear it on the main window's buffer first (the sidebar re-applies it itself
+  ;; when it is next shown). Also reduce the tab to its main window, since
+  ;; pressing `C-c a w' from a sidebar side window would otherwise leave that
+  ;; dedicated window as the only one (`no-delete-other-windows').
+  (define-advice agent-shell-workspace-sidebar-open
+      (:before (&rest _) unfix-main-window-width)
+    (with-current-buffer (window-buffer (window-main-window))
+      (kill-local-variable 'window-size-fixed)))
+  ;; The width variable only takes columns, so derive it from the frame each time
+  ;; the sidebar opens: 12% of the frame, clamped to 28-44 columns.
+  (define-advice agent-shell-workspace-sidebar-open
+      (:before (&rest _) scale-width)
+    (setq agent-shell-workspace-sidebar-width
+          (max 28 (min 44 (round (* 0.12 (frame-width)))))))
+  (define-advice agent-shell-workspace--setup-layout
+      (:before (&rest _) reset-to-main-window)
+    (let ((ignore-window-parameters t))
+      (select-window (window-main-window))
+      (delete-other-windows))))
+
+;; Project-aware side panel for agent-shell: https://github.com/cmacrae/agent-shell-sidebar
+;; NOTE: not on MELPA, so installed via `:vc'; `:bind' defers loading.
+;; The sidebar predates agent-shell storing `agent-shell-agent-configs' as maker
+;; functions and calls `map-elt' on each entry, which signals
+;; `cl-no-applicable-method'. Hand it the realized alists instead.
+(use-package agent-shell-sidebar
+  :vc (:url "https://github.com/cmacrae/agent-shell-sidebar.git" :rev :newest)
+  :bind (:map agent-shell-command-map
+         ("s" . agent-shell-sidebar-toggle)
+         ("f" . agent-shell-sidebar-toggle-focus))
+  :config
+  (define-advice agent-shell-sidebar--select-config
+      (:around (orig-fn &rest args) resolve-config-makers)
+    (let ((agent-shell-agent-configs (agent-shell--resolved-agent-configs)))
+      (apply orig-fn args))))
 
 ;;
 ;; Misc.
