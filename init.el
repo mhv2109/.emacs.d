@@ -1013,12 +1013,25 @@ front.  Does nothing but log when EXEC is not found."
       (:before (&rest _) unfix-main-window-width)
     (with-current-buffer (window-buffer (window-main-window))
       (kill-local-variable 'window-size-fixed)))
-  ;; The width variable only takes columns, so derive it from the frame each time
-  ;; the sidebar opens: 12% of the frame, clamped to 28-44 columns.
+  ;; The width variable only takes columns, so derive it from the frame: 12% of
+  ;; it, clamped to 28-44 columns. Applied when the sidebar opens and again on
+  ;; every frame resize, because Emacs otherwise rescales the side window
+  ;; proportionally (a monitor change left it far too wide).
+  (defun my/agent-shell-workspace-fit-sidebar (&optional frame)
+    "Size the workspace sidebar to its share of FRAME (default: selected)."
+    (let ((frame (or frame (selected-frame))))
+      (setq agent-shell-workspace-sidebar-width
+            (max 28 (min 44 (round (* 0.12 (frame-width frame))))))
+      (when-let* ((buf (get-buffer agent-shell-workspace-sidebar-buffer-name))
+                  (win (get-buffer-window buf frame))
+                  (delta (- agent-shell-workspace-sidebar-width
+                            (window-total-width win)))
+                  ((/= delta 0)))
+        (window-resize win delta t))))
   (define-advice agent-shell-workspace-sidebar-open
       (:before (&rest _) scale-width)
-    (setq agent-shell-workspace-sidebar-width
-          (max 28 (min 44 (round (* 0.12 (frame-width)))))))
+    (my/agent-shell-workspace-fit-sidebar))
+  (add-hook 'window-size-change-functions #'my/agent-shell-workspace-fit-sidebar)
   (define-advice agent-shell-workspace--setup-layout
       (:before (&rest _) reset-to-main-window)
     (let ((ignore-window-parameters t))
