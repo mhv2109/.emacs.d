@@ -1013,24 +1013,59 @@ front.  Does nothing but log when EXEC is not found."
       (:before (&rest _) unfix-main-window-width)
     (with-current-buffer (window-buffer (window-main-window))
       (kill-local-variable 'window-size-fixed)))
-  ;; The width variable only takes columns, so derive it from the frame: 12% of
-  ;; it, clamped to 28-44 columns. Applied when the sidebar opens and again on
-  ;; every frame resize, because Emacs otherwise rescales the side window
-  ;; proportionally (a monitor change left it far too wide).
-  (defun my/agent-shell-workspace-fit-sidebar (&optional frame)
-    "Size the workspace sidebar to its share of FRAME (default: selected)."
-    (let ((frame (or frame (selected-frame))))
-      (setq agent-shell-workspace-sidebar-width
-            (max 28 (min 44 (round (* 0.12 (frame-width frame))))))
-      (when-let* ((buf (get-buffer agent-shell-workspace-sidebar-buffer-name))
-                  (win (get-buffer-window buf frame))
-                  (delta (- agent-shell-workspace-sidebar-width
-                            (window-total-width win)))
-                  ((/= delta 0)))
-        (window-resize win delta t))))
+  ;; The width variable only takes columns, so derive it from the frame. The
+  ;; default is 12% of it, clamped to 28-44 columns; a manual resize is
+  ;; remembered as a fraction of the frame and used instead (for this session).
+  ;; It is applied when the sidebar opens and whenever the frame *width*
+  ;; changes, because Emacs otherwise rescales the side window proportionally
+  ;; (a monitor change left it far too wide). Any other size change is taken to
+  ;; be a manual resize. That needs the `window-preserved-size' that the
+  ;; workspace sets (`preserve-size') cleared, since Emacs refuses to resize a
+  ;; window that has one.
+  (defvar my/agent-shell-workspace-sidebar-fraction nil
+    "Sidebar width as a fraction of the frame width, from the last manual resize.
+Nil means use the default share.")
+  (defun my/agent-shell-workspace-sidebar-window (frame)
+    "Return the workspace sidebar window on FRAME, with its size pin cleared."
+    (when-let* ((buf (get-buffer agent-shell-workspace-sidebar-buffer-name))
+                (win (get-buffer-window buf frame)))
+      (set-window-parameter win 'window-preserved-size nil)
+      win))
+  (defun my/agent-shell-workspace-fit-sidebar (&optional frame force)
+    "Size the workspace sidebar for FRAME (default: selected).
+When FRAME's width is unchanged since the last fit, treat a differing sidebar
+width as a manual resize and remember it, unless FORCE, which always refits."
+    (let* ((frame (or frame (selected-frame)))
+           (win (my/agent-shell-workspace-sidebar-window frame))
+           (fitted (frame-parameter frame 'my/agent-shell-workspace-fitted-width))
+           (applied (frame-parameter frame 'my/agent-shell-workspace-applied-width)))
+      (if (and win (not force) (eql fitted (frame-width frame)))
+          (unless (eql applied (window-total-width win))
+            (setq my/agent-shell-workspace-sidebar-fraction
+                  (/ (float (window-total-width win)) (frame-width frame)))
+            (set-frame-parameter frame 'my/agent-shell-workspace-applied-width
+                                 (window-total-width win)))
+        (setq agent-shell-workspace-sidebar-width
+              (if my/agent-shell-workspace-sidebar-fraction
+                  (max 20 (round (* my/agent-shell-workspace-sidebar-fraction
+                                    (frame-width frame))))
+                (max 28 (min 44 (round (* 0.12 (frame-width frame)))))))
+        (set-frame-parameter frame 'my/agent-shell-workspace-fitted-width
+                             (frame-width frame))
+        (when win
+          (let ((delta (- agent-shell-workspace-sidebar-width
+                          (window-total-width win))))
+            (unless (zerop delta)
+              (window-resize win delta t t)))
+          (set-frame-parameter frame 'my/agent-shell-workspace-applied-width
+                               (window-total-width win))))))
   (define-advice agent-shell-workspace-sidebar-open
-      (:before (&rest _) scale-width)
-    (my/agent-shell-workspace-fit-sidebar))
+      (:around (orig-fn &rest args) fit-width)
+    (my/agent-shell-workspace-fit-sidebar nil t)
+    (prog1 (apply orig-fn args)
+      (when-let* ((win (my/agent-shell-workspace-sidebar-window (selected-frame))))
+        (set-frame-parameter nil 'my/agent-shell-workspace-applied-width
+                             (window-total-width win)))))
   (add-hook 'window-size-change-functions #'my/agent-shell-workspace-fit-sidebar)
   (define-advice agent-shell-workspace--setup-layout
       (:before (&rest _) reset-to-main-window)
