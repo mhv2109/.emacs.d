@@ -838,6 +838,8 @@ front.  Does nothing but log when EXEC is not found."
                    ;; TODO: having trouble configuring typescript-language-server
                    (when (seq-contains-p '(go-mode
                                            go-ts-mode
+                                           rust-mode
+                                           rust-ts-mode
                                            terraform-mode
                                            terraform-ts-mode) major-mode)
                      (let ((jsonrpc-default-request-timeout 5))
