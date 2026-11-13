@@ -988,6 +988,64 @@ front.  Does nothing but log when EXEC is not found."
   :doc "Prefix map for agent-shell commands.")
 (global-set-key (kbd "C-c a") agent-shell-command-map)
 
+;; Send just "file:LINE[-LINE]" to the agent, unlike `agent-shell-send-region',
+;; which also sends a preview of the text. Uses agent-shell internals.
+(declare-function agent-shell--shell-buffer "agent-shell")
+(declare-function agent-shell--read-shell-buffer "agent-shell")
+(declare-function agent-shell--make-file-link "agent-shell")
+(declare-function agent-shell--can-insert-into-prompt-p "agent-shell")
+(declare-function agent-shell--prompt-queue-read "agent-shell")
+(declare-function agent-shell-prompt-queue "agent-shell")
+(declare-function agent-shell-insert "agent-shell")
+(declare-function agent-shell-cwd "agent-shell")
+
+(defun agent-shell-send-lines (&optional pick-shell)
+  "Send the file name and line(s) at point to `agent-shell'.
+Sends the active region's lines, or the current line.  Only the
+reference is sent; the agent reads the lines itself.
+
+When PICK-SHELL is non-nil, prompt for which shell buffer to use."
+  (interactive)
+  (require 'agent-shell)
+  (let* ((file (or (buffer-file-name) (user-error "Buffer is not visiting a file")))
+         (shell-buffer (or (when pick-shell
+                             (agent-shell--read-shell-buffer
+                              :prompt "Send lines to shell: "))
+                           (agent-shell--shell-buffer)))
+         (cwd (with-current-buffer shell-buffer (agent-shell-cwd)))
+         (beg (if (use-region-p) (region-beginning) (point)))
+         (end (if (use-region-p) (region-end) (point)))
+         (line-start (line-number-at-pos beg t))
+         ;; A region ending at the start of a line doesn't include that line.
+         (line-end (line-number-at-pos
+                    (if (and (> end beg) (save-excursion (goto-char end) (bolp)))
+                        (1- end)
+                      end)
+                    t))
+         (name (if (file-in-directory-p file cwd) (file-relative-name file cwd) file))
+         (text (agent-shell--make-file-link
+                :label (if (= line-start line-end)
+                           (format "%s:%d" name line-start)
+                         (format "%s:%d-%d" name line-start line-end))
+                :file file
+                :line-start line-start
+                :line-end line-end
+                :hint "open file")))
+    (deactivate-mark)
+    (if (agent-shell--can-insert-into-prompt-p :shell-buffer shell-buffer)
+        (agent-shell-insert :text text :shell-buffer shell-buffer)
+      (with-current-buffer shell-buffer
+        (agent-shell-prompt-queue
+         (agent-shell--prompt-queue-read :initial (concat text "\n\n")))))))
+
+(defun agent-shell-send-lines-to ()
+  "Like `agent-shell-send-lines' but prompt for which shell to use."
+  (interactive)
+  (agent-shell-send-lines t))
+
+(keymap-set agent-shell-command-map "l" #'agent-shell-send-lines)
+(keymap-set agent-shell-command-map "L" #'agent-shell-send-lines-to)
+
 ;; Dedicated tab-bar workspace for agent-shell buffers: https://github.com/gveres/agent-shell-workspace
 ;; NOTE: not on MELPA, so installed via `:vc'. `:bind' keeps it out of startup
 ;; until the key is pressed.
