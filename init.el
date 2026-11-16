@@ -545,7 +545,11 @@ Installs a buffer-local `before-save-hook'; a global one would run
         org-confirm-babel-evaluate nil
         org-src-tab-acts-natively nil
         org-startup-with-inline-images t
-        org-attach-use-inheritance t)
+        org-attach-use-inheritance t
+        ;; NOTE: `showall', not org 9.8's default `showeverything' -- both open files
+        ;; fully expanded, but `showeverything' also skips `:VISIBILITY:' properties,
+        ;; so the meeting-prep `* Run Log' headings would not start folded.
+        org-startup-folded 'showall)
   :config
   ;; org link support for EWW buffers, without paying for eww/Gnus up front.
   ;; Runs immediately if eww is already loaded, otherwise on first eww use.
