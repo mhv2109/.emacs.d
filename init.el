@@ -963,11 +963,64 @@ front.  Does nothing but log when EXEC is not found."
   (agent-shell-context-sources nil) ;; no automatic DWIM context (inserting stuff into the agent-shell buffer, very annoying)
   :config
   (setq agent-shell-github-acp-command '("copilot" "--acp" "--allow-all-tools")
-        agent-shell-cursor-acp-command '("agent" "acp" "--yolo" "--trust"))
+        agent-shell-cursor-acp-command '("agent" "acp" "--yolo" "--trust")
+        agent-shell-agent-configs #'my/agent-shell-agent-configs)
   :hook (agent-shell-mode . (lambda ()
                               (require 'server)
                               (unless (server-running-p)
                                 (server-start)))))
+
+;; Claude Code profiles: each `~/.claude-NAME' directory is a separate account,
+;; offered in `M-x agent-shell' next to the stock "Claude" entry (which keeps
+;; `CLAUDE_CONFIG_DIR' unset, i.e. `~/.claude'). The profile is baked into the
+;; entry's `:client-maker', which agent-shell keeps in the shell's state, so
+;; `agent-shell-restart' stays on the same account. Never set the variable to ""
+;; or to `~/.claude' (macOS keys the Keychain credential to its value).
+(defvar agent-shell-anthropic-claude-environment)
+(declare-function agent-shell-default-agent-config-makers "agent-shell")
+(declare-function agent-shell-anthropic-make-claude-code-config "agent-shell-anthropic")
+(declare-function agent-shell-anthropic-make-claude-client "agent-shell-anthropic")
+
+(defvar my/claude-profile-ignored '("server-commander" "worktrees")
+  "Names of `~/.claude-NAME' directories that are not Claude Code profiles.")
+
+(defun my/claude-profile-dirs ()
+  "Return an alist of (NAME . ABSOLUTE-DIR) for each `~/.claude-NAME' directory."
+  (let (result)
+    (dolist (path (directory-files (expand-file-name "~") t "\\`\\.claude-.+\\'"))
+      (let ((name (substring (file-name-nondirectory path) (length ".claude-"))))
+        (when (and (file-directory-p path)
+                   (not (member name my/claude-profile-ignored)))
+          (push (cons name path) result))))
+    (sort result (lambda (a b) (string< (car a) (car b))))))
+
+(defun my/claude-profile-config (name dir)
+  "Return the Claude Code agent config for profile NAME.\nDIR is the absolute `CLAUDE_CONFIG_DIR' for it."
+  (let ((label (format "Claude (%s)" name)))
+    (map-insert
+     (map-insert
+      (map-insert (agent-shell-anthropic-make-claude-code-config)
+                  :identifier (intern (concat "claude-code-" name)))
+      :mode-line-name label)
+     :client-maker
+     (lambda (buffer)
+       (let ((agent-shell-anthropic-claude-environment
+              (append agent-shell-anthropic-claude-environment
+                      (list (concat "CLAUDE_CONFIG_DIR=" dir)))))
+         (agent-shell-anthropic-make-claude-client :buffer buffer))))))
+
+(defun my/agent-shell-agent-configs ()
+  "Return the default agent configs plus one Claude entry per profile.
+Called by agent-shell on every access, so new profile directories show up
+without restarting Emacs."
+  (mapcan (lambda (maker)
+            (cons maker
+                  (when (eq maker #'agent-shell-anthropic-make-claude-code-config)
+                    (mapcar (lambda (profile)
+                              (let ((name (car profile)) (dir (cdr profile)))
+                                (lambda () (my/claude-profile-config name dir))))
+                            (my/claude-profile-dirs)))))
+          (agent-shell-default-agent-config-makers)))
 
 ;; Search, browse, and resume agent-shell transcripts: https://github.com/mrx-xo/agent-recall
 ;; NOTE: `:hook', not `:config' -- keeps agent-recall deferred until an
