@@ -273,13 +273,18 @@ FN is applied to ARGS with `embark-which-key-indicator' removed."
 (use-package treemacs
   :custom
   (treemacs-file-event-delay 500)
+  (imenu-auto-rescan t)
   :bind
   (:map global-map
-        ("<f8>" . treemacs))
+        ("C-c t t" . treemacs)
+        ("C-c t M-t" . treemacs-find-tag))
   :config
-  (treemacs-follow-mode 1)
+  ;; (treemacs-follow-mode 1)
+  (treemacs-tag-follow-mode 1)
   (treemacs-filewatch-mode 1)
-  (treemacs-project-follow-mode 1))
+  (treemacs-project-follow-mode 1)
+  (setq treemacs-tag-follow-delay 1.0
+        treemacs-tag-follow-cleanup t))
 
 ;;
 ;; Git
