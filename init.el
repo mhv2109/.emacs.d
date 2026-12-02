@@ -284,7 +284,26 @@ FN is applied to ARGS with `embark-which-key-indicator' removed."
   (treemacs-filewatch-mode 1)
   (treemacs-project-follow-mode 1)
   (setq treemacs-tag-follow-delay 1.0
-        treemacs-tag-follow-cleanup t))
+        treemacs-tag-follow-cleanup t)
+
+  ;; eglot's imenu index holds integer positions, but treemacs' tag
+  ;; follow sorts with `marker-position' and signals
+  ;; (wrong-type-argument markerp N).  Convert integers to markers.
+  (defun treemacs-imenu-positions-to-markers (fn file &rest args)
+    "Call FN on FILE and ARGS, turning integer imenu positions into markers."
+    (let ((index (apply fn file args))
+          (buf (get-file-buffer file)))
+      (when (buffer-live-p buf)
+        (named-let walk ((items index))
+          (dolist (item items)
+            (when (consp item)
+              (cond
+               ((imenu--subalist-p item) (walk (cdr item)))
+               ((integerp (cdr item))
+                (setcdr item (copy-marker (cdr item)))))))))
+      index))
+  (advice-add 'treemacs--get-imenu-index :around
+              #'treemacs-imenu-positions-to-markers))
 
 ;;
 ;; Git
