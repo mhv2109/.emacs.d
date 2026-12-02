@@ -969,7 +969,8 @@ front.  Does nothing but log when EXEC is not found."
   :config
   (setq agent-shell-github-acp-command '("copilot" "--acp" "--allow-all-tools")
         agent-shell-cursor-acp-command '("agent" "acp" "--yolo" "--trust")
-        agent-shell-agent-configs #'my/agent-shell-agent-configs)
+        agent-shell-agent-configs #'my/agent-shell-agent-configs
+        agent-shell-session-restore-verbosity 'full)
   :hook (agent-shell-mode . (lambda ()
                               (require 'server)
                               (unless (server-running-p)
