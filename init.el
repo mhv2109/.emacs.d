@@ -1242,22 +1242,43 @@ width as a manual resize and remember it, unless FORCE, which always refits."
          ("C-c v i" . my/whisper-select-audio-device))
   :init
   (defun my/whisper-select-audio-device ()
-    "Pick the macOS audio input for `whisper-run' from ffmpeg's device list."
+    "Pick the audio input for `whisper-run'.
+On macOS, devices come from ffmpeg's avfoundation list; elsewhere,
+from PulseAudio/PipeWire sources via `pactl' (monitors excluded)."
     (interactive)
-    (let (audio devices)
-      (dolist (line (process-lines-ignore-status
-                     "ffmpeg" "-hide_banner" "-f" "avfoundation"
-                     "-list_devices" "true" "-i" ""))
-        (cond ((string-search "AVFoundation audio devices:" line) (setq audio t))
-              ((string-search "AVFoundation video devices:" line) (setq audio nil))
-              ((and audio (string-match
-                           "\\] \\[\\([0-9]+\\)\\] \\(.+?\\)\\(?:  \\[uid:.*\\)?$"
-                           line))
-               (push (cons (match-string 2 line) (match-string 1 line)) devices))))
-      (setq devices (nreverse devices))
+    (let* ((darwin (eq system-type 'darwin))
+           (devices
+            (if darwin
+                (let (audio devices)
+                  (dolist (line (process-lines-ignore-status
+                                 "ffmpeg" "-hide_banner" "-f" "avfoundation"
+                                 "-list_devices" "true" "-i" ""))
+                    (cond ((string-search "AVFoundation audio devices:" line)
+                           (setq audio t))
+                          ((string-search "AVFoundation video devices:" line)
+                           (setq audio nil))
+                          ((and audio
+                                (string-match
+                                 "\\] \\[\\([0-9]+\\)\\] \\(.+?\\)\\(?:  \\[uid:.*\\)?$"
+                                 line))
+                           (push (cons (match-string 2 line) (match-string 1 line))
+                                 devices))))
+                  (nreverse devices))
+              (let (name devices)
+                (dolist (line (process-lines-ignore-status
+                               "pactl" "list" "sources"))
+                  (cond ((string-match "^[ \t]*Name: \\(.+\\)$" line)
+                         (setq name (match-string 1 line)))
+                        ((and name
+                              (string-match "^[ \t]*Description: \\(.+\\)$" line))
+                         (unless (string-suffix-p ".monitor" name)
+                           (push (cons (match-string 1 line) name) devices))
+                         (setq name nil))))
+                (nreverse devices))))
+           (choice (cdr (assoc (completing-read "Audio device: " devices nil t)
+                               devices))))
       (setq whisper--ffmpeg-input-device
-            (concat ":" (cdr (assoc (completing-read "Audio device: " devices nil t)
-                                    devices))))))
+            (if darwin (concat ":" choice) choice))))
   :config
   (setopt whisper-model "large-v3-turbo"
           whisper-language "en"))
