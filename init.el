@@ -293,14 +293,17 @@ FN is applied to ARGS with `embark-which-key-indicator' removed."
     "Call FN on FILE and ARGS, turning integer imenu positions into markers."
     (let ((index (apply fn file args))
           (buf (get-file-buffer file)))
+      ;; `copy-marker' binds to the current buffer, which here is not
+      ;; necessarily the file's, so make BUF current explicitly.
       (when (buffer-live-p buf)
-        (named-let walk ((items index))
-          (dolist (item items)
-            (when (consp item)
-              (cond
-               ((imenu--subalist-p item) (walk (cdr item)))
-               ((integerp (cdr item))
-                (setcdr item (copy-marker (cdr item)))))))))
+        (with-current-buffer buf
+          (named-let walk ((items index))
+            (dolist (item items)
+              (when (consp item)
+                (cond
+                 ((imenu--subalist-p item) (walk (cdr item)))
+                 ((integerp (cdr item))
+                  (setcdr item (copy-marker (cdr item))))))))))
       index))
   (advice-add 'treemacs--get-imenu-index :around
               #'treemacs-imenu-positions-to-markers))
