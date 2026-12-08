@@ -1288,7 +1288,8 @@ from PulseAudio/PipeWire sources via `pactl' (monitors excluded)."
             (if darwin (concat ":" choice) choice))))
   :config
   (setopt whisper-model "large-v3-turbo"
-          whisper-language "en"))
+          whisper-language "en"
+          whisper-use-threads (max 4 (/ (num-processors) 2))))
 
 ;;
 ;; Misc.
