@@ -1234,6 +1234,34 @@ width as a manual resize and remember it, unless FORCE, which always refits."
     (let ((agent-shell-agent-configs (agent-shell--resolved-agent-configs)))
       (apply orig-fn args))))
 
+;; Speech-to-text with whisper.cpp: https://github.com/natrys/whisper.el
+(use-package whisper
+  :vc (:url "https://github.com/natrys/whisper.el" :rev :newest)
+  :bind (("C-c v v" . whisper-run)
+         ("C-c v f" . whisper-file)
+         ("C-c v i" . my/whisper-select-audio-device))
+  :init
+  (defun my/whisper-select-audio-device ()
+    "Pick the macOS audio input for `whisper-run' from ffmpeg's device list."
+    (interactive)
+    (let (audio devices)
+      (dolist (line (process-lines-ignore-status
+                     "ffmpeg" "-hide_banner" "-f" "avfoundation"
+                     "-list_devices" "true" "-i" ""))
+        (cond ((string-search "AVFoundation audio devices:" line) (setq audio t))
+              ((string-search "AVFoundation video devices:" line) (setq audio nil))
+              ((and audio (string-match
+                           "\\] \\[\\([0-9]+\\)\\] \\(.+?\\)\\(?:  \\[uid:.*\\)?$"
+                           line))
+               (push (cons (match-string 2 line) (match-string 1 line)) devices))))
+      (setq devices (nreverse devices))
+      (setq whisper--ffmpeg-input-device
+            (concat ":" (cdr (assoc (completing-read "Audio device: " devices nil t)
+                                    devices))))))
+  :config
+  (setopt whisper-model "large-v3-turbo"
+          whisper-language "en"))
+
 ;;
 ;; Misc.
 ;;
