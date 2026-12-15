@@ -1130,6 +1130,8 @@ When PICK-SHELL is non-nil, prompt for which shell buffer to use."
 
 (keymap-set agent-shell-command-map "l" #'agent-shell-send-lines)
 (keymap-set agent-shell-command-map "L" #'agent-shell-send-lines-to)
+(keymap-set agent-shell-command-map "f" #'agent-shell-send-file)
+(keymap-set agent-shell-command-map "F" #'agent-shell-send-file-to)
 
 ;; Dedicated tab-bar workspace for agent-shell buffers: https://github.com/gveres/agent-shell-workspace
 ;; NOTE: not on MELPA, so installed via `:vc'. `:bind' keeps it out of startup
@@ -1140,7 +1142,7 @@ When PICK-SHELL is non-nil, prompt for which shell buffer to use."
 (use-package agent-shell-workspace
   :vc (:url "https://github.com/gveres/agent-shell-workspace.git" :rev :newest)
   :bind (:map agent-shell-command-map
-         ("w" . agent-shell-workspace-toggle))
+              ("w" . agent-shell-workspace-toggle))
   :config
   (define-advice agent-shell-workspace--buffer-config
       (:around (orig-fn &rest args) resolve-config-makers)
@@ -1232,7 +1234,7 @@ width as a manual resize and remember it, unless FORCE, which always refits."
   :vc (:url "https://github.com/cmacrae/agent-shell-sidebar.git" :rev :newest)
   :bind (:map agent-shell-command-map
               ("s" . agent-shell-sidebar-toggle)
-              ("f" . agent-shell-sidebar-toggle-focus))
+              ("S" . agent-shell-sidebar-toggle-focus))
   :config
   (define-advice agent-shell-sidebar--select-config
       (:around (orig-fn &rest args) resolve-config-makers)
