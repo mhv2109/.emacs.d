@@ -1218,6 +1218,11 @@ width as a manual resize and remember it, unless FORCE, which always refits."
       (select-window (window-main-window))
       (delete-other-windows))))
 
+;; modeline status for agent-shell: https://github.com/ultronozm/agent-shell-attention.el
+(use-package agent-shell-attention
+  :config
+  (agent-shell-attention-mode 1))
+
 ;; Project-aware side panel for agent-shell: https://github.com/cmacrae/agent-shell-sidebar
 ;; NOTE: not on MELPA, so installed via `:vc'; `:bind' defers loading.
 ;; The sidebar predates agent-shell storing `agent-shell-agent-configs' as maker
@@ -1226,8 +1231,8 @@ width as a manual resize and remember it, unless FORCE, which always refits."
 (use-package agent-shell-sidebar
   :vc (:url "https://github.com/cmacrae/agent-shell-sidebar.git" :rev :newest)
   :bind (:map agent-shell-command-map
-         ("s" . agent-shell-sidebar-toggle)
-         ("f" . agent-shell-sidebar-toggle-focus))
+              ("s" . agent-shell-sidebar-toggle)
+              ("f" . agent-shell-sidebar-toggle-focus))
   :config
   (define-advice agent-shell-sidebar--select-config
       (:around (orig-fn &rest args) resolve-config-makers)
