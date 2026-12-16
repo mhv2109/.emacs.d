@@ -1132,6 +1132,7 @@ When PICK-SHELL is non-nil, prompt for which shell buffer to use."
 (keymap-set agent-shell-command-map "L" #'agent-shell-send-lines-to)
 (keymap-set agent-shell-command-map "f" #'agent-shell-send-file)
 (keymap-set agent-shell-command-map "F" #'agent-shell-send-file-to)
+(keymap-set agent-shell-command-map "r" #'agent-shell-restart)
 
 ;; Dedicated tab-bar workspace for agent-shell buffers: https://github.com/gveres/agent-shell-workspace
 ;; NOTE: not on MELPA, so installed via `:vc'. `:bind' keeps it out of startup
