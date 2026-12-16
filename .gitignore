@@ -53,6 +53,7 @@ ellama-sessions/
 forge-database.sqlite
 nov-places
 forge-*.sqlite
+forge-*.db
 .emacs.desktop
 .emacs.desktop.lock
 init-notes.org
