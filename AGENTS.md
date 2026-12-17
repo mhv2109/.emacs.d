@@ -49,8 +49,12 @@ This is a personal Emacs configuration repository (`~/.emacs.d`) using a single-
 #### AI Integration (agent-shell)
 - **agent-shell**: Talks to AI agents over ACP (Agent Client Protocol). Configured for the
   GitHub Copilot CLI (`copilot --acp`) and the Cursor CLI (`agent acp`).
-- **agent-shell-workspace** (`C-c a w`): dedicated tab-bar tab for agent buffers.
-  **agent-shell-sidebar** (`C-c a s`, focus `C-c a f`): per-project side panel. Both are `:vc` installs.
+- **agent-shell-hq** (`C-c a w` toggle, `C-c a W` open if closed, `C-c a s` focus sidebar): sidebar workspace listing agent sessions grouped by project,
+  with status icons, preview-on-navigate, fork (`c`) and LLM titling (`r`, shells out to
+  `claude -p --model haiku` by default, whatever the session's agent). It is a `persp-mode`
+  perspective, which `agent-shell-hq-toggle` turns on at first use; `init.el` disables
+  perspective persistence. The perspective is a window layout only: it does not hide
+  other buffers from ivy. `:vc` install.
 - Starts an Emacs server on `agent-shell-mode` if one isn't already running, so agents can
   call back in via `emacsclient`.
 

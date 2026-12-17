@@ -62,3 +62,4 @@ agent/
 /.agent-shell/
 history
 agent-recall/
+persp-confs/

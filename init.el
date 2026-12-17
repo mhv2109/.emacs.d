@@ -1065,8 +1065,8 @@ without restarting Emacs."
   (when (executable-find "rg")
     (setq agent-recall-search-function 'counsel-rg)))
 
-;; Prefix map for agent-shell commands under `C-c a'. The workspace and sidebar
-;; READMEs bind into `agent-shell-command-map', but the installed agent-shell
+;; Prefix map for agent-shell commands under `C-c a'. Add-on packages
+;; bind into `agent-shell-command-map', but the installed agent-shell
 ;; does not define it, so it is defined here (before the `:bind' forms below,
 ;; which need the map to exist).
 (defvar-keymap agent-shell-command-map
@@ -1134,113 +1134,43 @@ When PICK-SHELL is non-nil, prompt for which shell buffer to use."
 (keymap-set agent-shell-command-map "F" #'agent-shell-send-file-to)
 (keymap-set agent-shell-command-map "r" #'agent-shell-restart)
 
-;; Dedicated tab-bar workspace for agent-shell buffers: https://github.com/gveres/agent-shell-workspace
-;; NOTE: not on MELPA, so installed via `:vc'. `:bind' keeps it out of startup
-;; until the key is pressed.
-;; Same incompatibility as the sidebar below: `agent-shell-workspace--buffer-config'
-;; calls `map-elt' on each `agent-shell-agent-configs' entry, which are now maker
-;; functions. Its refresh timer then signals `cl-no-applicable-method' repeatedly.
-(use-package agent-shell-workspace
-  :vc (:url "https://github.com/gveres/agent-shell-workspace.git" :rev :newest)
+;; Project-grouped session switcher for agent-shell: https://github.com/SreenivasVRao/agent-shell-hq
+;; NOTE: not on MELPA, so installed via `:vc'; `:bind' keeps it out of startup.
+;; `agent-shell-hq-toggle' turns on `persp-mode' globally the first time it runs.
+;; The *agent-shell* perspective is only a window layout: pickers still list every
+;; buffer, and `agent-shell-hq-toggle-lock-perspective' does not change that for
+;; ivy (persp-mode has no ivy integration). Perspectives are never persisted or
+;; restored: that would write `persp-confs/' here and revive stale ones.
+(use-package persp-mode
+  :defer t
+  :init
+  (setq persp-auto-save-opt 0
+        persp-auto-resume-time -1.0))
+
+(declare-function agent-shell-hq-toggle "agent-shell-hq-toggle")
+(defvar agent-shell-hq-toggle--sidebar-name)
+
+(defun my/agent-shell-hq-enable ()
+  "Open the agent-shell HQ workspace, doing nothing if it is already showing.
+Unlike `agent-shell-hq-toggle', this never closes it."
+  (interactive)
+  (require 'agent-shell-hq)
+  (unless (get-buffer-window agent-shell-hq-toggle--sidebar-name)
+    (agent-shell-hq-toggle)))
+
+(use-package agent-shell-hq
+  :vc (:url "https://github.com/SreenivasVRao/agent-shell-hq.git" :rev :newest)
   :bind (:map agent-shell-command-map
-              ("w" . agent-shell-workspace-toggle))
-  :config
-  (define-advice agent-shell-workspace--buffer-config
-      (:around (orig-fn &rest args) resolve-config-makers)
-    (let ((agent-shell-agent-configs (agent-shell--resolved-agent-configs)))
-      (apply orig-fn args)))
-  ;; `agent-shell-buffers' includes agent-shell-sidebar buffers, and the workspace
-  ;; shows the first one in the sole window of the new tab. The sidebar sets
-  ;; `window-size-fixed' to `width' buffer-locally, so `split-window' fails and
-  ;; `display-buffer-in-side-window' silently returns nil: no workspace sidebar.
-  ;; Clear it on the main window's buffer first (the sidebar re-applies it itself
-  ;; when it is next shown). Also reduce the tab to its main window, since
-  ;; pressing `C-c a w' from a sidebar side window would otherwise leave that
-  ;; dedicated window as the only one (`no-delete-other-windows').
-  (define-advice agent-shell-workspace-sidebar-open
-      (:before (&rest _) unfix-main-window-width)
-    (with-current-buffer (window-buffer (window-main-window))
-      (kill-local-variable 'window-size-fixed)))
-  ;; The width variable only takes columns, so derive it from the frame. The
-  ;; default is 12% of it, clamped to 28-44 columns; a manual resize is
-  ;; remembered as a fraction of the frame and used instead (for this session).
-  ;; It is applied when the sidebar opens and whenever the frame *width*
-  ;; changes, because Emacs otherwise rescales the side window proportionally
-  ;; (a monitor change left it far too wide). Any other size change is taken to
-  ;; be a manual resize. That needs the `window-preserved-size' that the
-  ;; workspace sets (`preserve-size') cleared, since Emacs refuses to resize a
-  ;; window that has one.
-  (defvar my/agent-shell-workspace-sidebar-fraction nil
-    "Sidebar width as a fraction of the frame width, from the last manual resize.
-Nil means use the default share.")
-  (defun my/agent-shell-workspace-sidebar-window (frame)
-    "Return the workspace sidebar window on FRAME, with its size pin cleared."
-    (when-let* ((buf (get-buffer agent-shell-workspace-sidebar-buffer-name))
-                (win (get-buffer-window buf frame)))
-      (set-window-parameter win 'window-preserved-size nil)
-      win))
-  (defun my/agent-shell-workspace-fit-sidebar (&optional frame force)
-    "Size the workspace sidebar for FRAME (default: selected).
-When FRAME's width is unchanged since the last fit, treat a differing sidebar
-width as a manual resize and remember it, unless FORCE, which always refits."
-    (let* ((frame (or frame (selected-frame)))
-           (win (my/agent-shell-workspace-sidebar-window frame))
-           (fitted (frame-parameter frame 'my/agent-shell-workspace-fitted-width))
-           (applied (frame-parameter frame 'my/agent-shell-workspace-applied-width)))
-      (if (and win (not force) (eql fitted (frame-width frame)))
-          (unless (eql applied (window-total-width win))
-            (setq my/agent-shell-workspace-sidebar-fraction
-                  (/ (float (window-total-width win)) (frame-width frame)))
-            (set-frame-parameter frame 'my/agent-shell-workspace-applied-width
-                                 (window-total-width win)))
-        (setq agent-shell-workspace-sidebar-width
-              (if my/agent-shell-workspace-sidebar-fraction
-                  (max 20 (round (* my/agent-shell-workspace-sidebar-fraction
-                                    (frame-width frame))))
-                (max 28 (min 44 (round (* 0.12 (frame-width frame)))))))
-        (set-frame-parameter frame 'my/agent-shell-workspace-fitted-width
-                             (frame-width frame))
-        (when win
-          (let ((delta (- agent-shell-workspace-sidebar-width
-                          (window-total-width win))))
-            (unless (zerop delta)
-              (window-resize win delta t t)))
-          (set-frame-parameter frame 'my/agent-shell-workspace-applied-width
-                               (window-total-width win))))))
-  (define-advice agent-shell-workspace-sidebar-open
-      (:around (orig-fn &rest args) fit-width)
-    (my/agent-shell-workspace-fit-sidebar nil t)
-    (prog1 (apply orig-fn args)
-      (when-let* ((win (my/agent-shell-workspace-sidebar-window (selected-frame))))
-        (set-frame-parameter nil 'my/agent-shell-workspace-applied-width
-                             (window-total-width win)))))
-  (add-hook 'window-size-change-functions #'my/agent-shell-workspace-fit-sidebar)
-  (define-advice agent-shell-workspace--setup-layout
-      (:before (&rest _) reset-to-main-window)
-    (let ((ignore-window-parameters t))
-      (select-window (window-main-window))
-      (delete-other-windows))))
+              ("w" . agent-shell-hq-toggle)
+              ("W" . my/agent-shell-hq-enable)
+              ("s" . agent-shell-hq-toggle-jump-to-sidebar))
+  :init
+  (setq agent-shell-hq-toggle-sidebar-width 36))
 
 ;; modeline status for agent-shell: https://github.com/ultronozm/agent-shell-attention.el
 (use-package agent-shell-attention
   :config
   (agent-shell-attention-mode 1))
-
-;; Project-aware side panel for agent-shell: https://github.com/cmacrae/agent-shell-sidebar
-;; NOTE: not on MELPA, so installed via `:vc'; `:bind' defers loading.
-;; The sidebar predates agent-shell storing `agent-shell-agent-configs' as maker
-;; functions and calls `map-elt' on each entry, which signals
-;; `cl-no-applicable-method'. Hand it the realized alists instead.
-(use-package agent-shell-sidebar
-  :vc (:url "https://github.com/cmacrae/agent-shell-sidebar.git" :rev :newest)
-  :bind (:map agent-shell-command-map
-              ("s" . agent-shell-sidebar-toggle)
-              ("S" . agent-shell-sidebar-toggle-focus))
-  :config
-  (define-advice agent-shell-sidebar--select-config
-      (:around (orig-fn &rest args) resolve-config-makers)
-    (let ((agent-shell-agent-configs (agent-shell--resolved-agent-configs)))
-      (apply orig-fn args))))
 
 ;; Speech-to-text with whisper.cpp: https://github.com/natrys/whisper.el
 (use-package whisper
