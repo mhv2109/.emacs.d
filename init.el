@@ -619,6 +619,17 @@ Installs a buffer-local `before-save-hook'; a global one would run
                '("/" (:foreground "green")))
   ;; configure attachment directory (absolute)
   (setq org-attach-id-dir (concat (file-truename org-directory) "/data/"))
+  ;; NOTE: org-attach adds an `:ATTACH:' tag, which leaves the buffer modified. An
+  ;; agent editing the same file on disk then hits a "changed on disk" conflict, and
+  ;; reverting drops the tag. Save right after the tag changes. This is advice on
+  ;; `org-attach-tag' rather than a function on `org-attach-after-change-hook':
+  ;; `org-attach-attach', `-buffer' and `-sync' run that hook *before* tagging, so
+  ;; a save from the hook would still leave the tag unsaved.
+  (with-eval-after-load 'org-attach
+    (define-advice org-attach-tag (:after (&rest _) save-buffer)
+      "Save the org buffer after `org-attach-tag' (or `-untag') changes its tag."
+      (when (and buffer-file-name (buffer-modified-p) (derived-mode-p 'org-mode))
+        (save-buffer))))
   ;; configure archival (absolute)
   (setq org-archive-location (concat (file-truename org-directory) "/archived/%s::"))
   ;; open org in ~/org directory in same window
